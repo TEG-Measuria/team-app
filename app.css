@@ -1,0 +1,22 @@
+/* Additions to the board styles (board.css is copied from the signed-off canvas). */
+.page{min-height:100vh;background:var(--bg);display:flex;flex-direction:column}
+.signin{min-height:100vh;display:flex;flex-direction:column;gap:20px;padding:48px 16px;box-sizing:border-box}
+.signin .card{max-width:460px;width:100%;margin:0 auto;gap:18px;padding:28px}
+.signin .head{display:flex;flex-direction:column;gap:6px;text-align:center}
+.signin .head h1{font-size:26px}
+.logo{height:30px;width:auto;max-width:240px;align-self:center}
+.top .logo{height:26px;align-self:auto}
+.center{text-align:center}
+.self-c{align-self:center}
+.self-s{align-self:flex-start}
+.btnrow{display:flex;flex-wrap:wrap;gap:10px}
+.names{display:flex;flex-direction:column;gap:10px}
+.field input[aria-invalid="true"]{border-color:#8E2A20}
+.banner{border:1px solid #E7C98F;background:var(--goldtint);border-radius:var(--rs);padding:12px 14px;font-size:15px;line-height:1.5;color:var(--ink2)}
+.ok{border:1px solid #BFDCC9;background:#E6F2EA;border-radius:var(--rs);padding:12px 14px;font-size:15px;color:#1F5C3D}
+.bigcode{font-size:34px;font-weight:700;letter-spacing:.16em}
+.who .btn3{min-height:44px}
+button.btn3{border:0;font-family:inherit}
+@media (max-width:640px){.top{padding:10px 16px}.main{padding:20px 16px 40px}.who{margin-left:0;width:100%}.signin{padding:28px 16px}}
+.privacy section{display:flex;flex-direction:column;gap:6px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
