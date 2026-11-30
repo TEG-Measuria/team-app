@@ -41,7 +41,7 @@
       if (!d) return '<p class="cap">Loading…</p>';
       if (d.missing) return `${head('Release', 'Not found')}<p><a href="#/releases">Back to Releases</a></p>`;
       const v = d.video, note = !v;
-      const player = v ? (v.url ? `<video id="rel-video" controls controlsList="nodownload" playsinline preload="metadata" data-item="${esc(d.id)}" data-pos="${d.position}" style="width:100%;aspect-ratio:16/9;border-radius:10px;background:#1A1712">
+      const player = v ? (v.url ? `<video id="rel-video" crossorigin="anonymous" controls controlsList="nodownload" playsinline preload="metadata" data-item="${esc(d.id)}" data-pos="${d.position}" style="width:100%;aspect-ratio:16/9;border-radius:10px;background:#1A1712">
           <source src="${esc(v.url)}" type="video/mp4">${v.captions ? `<track kind="captions" src="${esc(v.captions)}" srclang="en" label="English" default>` : ''}</video>
           <p class="cap">Training video · ${mmss(v.seconds)} · captions on</p>` : '<p class="banner">The video could not be loaded. Read it as text below, or try again in a minute.</p>')
         : `<section class="card"><h3>Read the note to the end</h3><p class="cap">This release is a note only: there is no video. Scroll down the note to the end.</p></section>`;

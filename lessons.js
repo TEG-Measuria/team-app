@@ -79,7 +79,7 @@
     if (!d.has_video) setTimeout(reachedEnd, 120);
     return `<div style="display:flex;flex-direction:column;gap:8px">${eyebrow(`Training · ${esc(GROUP[d.group] || 'Lesson')}`)}<h1>${esc(d.title)}</h1>
       <p class="cap">${d.minutes ? `${esc(d.minutes)} minutes · ` : ''}${esc(d.why || '')}${d.due_text && d.state !== 'done' ? ` · due ${esc(d.due_text)}` : ''}. Do this at work, in your paid hours.</p></div>
-      ${d.has_video ? (d.media && d.media.video ? `<video id="les-video" class="video" controls controlsList="nodownload" playsinline preload="metadata" src="${esc(d.media.video)}">${d.media.captions ? `<track kind="captions" src="${esc(d.media.captions)}" srclang="en" label="English" default>` : ''}</video>` : '<div class="video">The video could not be loaded. Try again in a minute.</div>') : ''}
+      ${d.has_video ? (d.media && d.media.video ? `<video id="les-video" class="video" crossorigin="anonymous" controls controlsList="nodownload" playsinline preload="metadata" src="${esc(d.media.video)}">${d.media.captions ? `<track kind="captions" src="${esc(d.media.captions)}" srclang="en" label="English" default>` : ''}</video>` : '<div class="video">The video could not be loaded. Try again in a minute.</div>') : ''}
       ${d.text_version_html ? `<details class="card"><summary><strong>Text version of the video</strong></summary>${d.text_version_html}</details>` : ''}
       <section class="card les-body"><h2>The steps</h2>${d.body_html}</section>
       ${d.has_video ? '' : '<div id="les-end" aria-hidden="true" style="height:1px"></div>'}

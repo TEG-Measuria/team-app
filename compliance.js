@@ -76,7 +76,7 @@
       if (!d) return '<p class="cap">Loading…</p>';
       if (d.error) return `<div class="card"><p>${esc(d.error)}</p></div><a href="#/compliance">Back to my compliance</a>`;
       const st = d.status, done = S().ctx.done, link = /^https:\/\//.test(d.source_url || '') ? d.source_url : null;
-      const video = d.video ? `<video controls preload="metadata" playsinline data-item="${esc(d.id)}" src="${esc(d.video.url)}" style="width:100%;border-radius:10px">${d.video.captions ? `<track kind="captions" src="${esc(d.video.captions)}" srclang="en" label="English" default>` : ''}</video>
+      const video = d.video ? `<video controls preload="metadata" playsinline crossorigin="anonymous" data-item="${esc(d.id)}" src="${esc(d.video.url)}" style="width:100%;border-radius:10px">${d.video.captions ? `<track kind="captions" src="${esc(d.video.captions)}" srclang="en" label="English" default>` : ''}</video>
         ${d.text_html ? `<details><summary>Read the text version</summary>${d.text_html}</details>` : ''}` : '';
       const upload = `<form class="card" aria-label="Upload a certificate" data-form="comp-upload" novalidate><h2>${link ? '2. ' : ''}Upload the certificate</h2>
         <div class="field"><label for="cf">File (PDF or a photo, up to 10 MB)</label><input id="cf" name="cf" type="file" accept="${ACCEPT}">${ferr('cf')}</div>
