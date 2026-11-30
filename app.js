@@ -1,5 +1,5 @@
-// TEG team site, M1 screens: sign in (A1), My page (A2, minimal until releases arrive), My record (A3), My practice /
-// Group (L1, sign-in columns only), One person (L2, set-up code), People (X2), Privacy note (P1). Boards are the source of truth.
+// TEG team site screens: sign in (A1), My page (A2: cards from me.todo), My record (A3), My practice / Group (L1), One person
+// (L2), People (X2), Privacy note (P1). Feature screens (releases, compliance, CPD, lessons) register through window.OW (see "feature hooks").
 (() => {
   'use strict';
   const API = window.TEAM_API;
@@ -43,23 +43,43 @@
   const first = (d) => String(d || '').split(' ')[0];
   const ini = (d) => String(d || '').replace(/\./g, '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
+  // ---------------------------------------------------------------- feature hooks (B0): web/releases.js, compliance.js, cpd.js, lessons.js
+  // OW.SCREENS[route] = { tab?, roles?, load?: async (arg) => data, view: (data, arg) => html }   a signed-in page at #/route/arg,
+  //   drawn inside the shell (tab = which nav tab is lit, default the route; roles default all; data is undefined while loading)
+  // OW.ACTS[name] = async (el, event) => {}  for data-act="name" (click; change on a select)
+  // OW.FORMS[name] = async (form, v) => {}   for data-form="name"; v(id) = trimmed value of #id
+  const FEATURES = {}, ACTS = {}, FORMS = {}, PERSON_X = [], PRACTICE_X = [];   // PERSON_X: async (personId) => html for One person (L2); PRACTICE_X: async (practiceCode) => html for My practice / Group (L1)
+  // nav tabs per role (boards A2, CP, L1, X1); a tab shows once its screen exists; CPD only for GOC registrants
+  const TABS = {
+    staff: [['home', 'My page'], ['releases', 'Releases'], ['training', 'Training'], ['compliance', 'Compliance'], ['cpd', 'CPD'], ['record', 'My record']],
+    lead: [['home', 'My page'], ['releases', 'Releases'], ['training', 'Training'], ['compliance', 'Compliance'], ['cpd', 'CPD'], ['practice', 'My practice'], ['record', 'My record']],
+    admin: [['practice', 'Group'], ['publish', 'Releases'], ['people', 'People'], ['rules', 'Rules and exports'], ['home', 'My page']],
+  };
+  const tabs = (me) => TABS[me.person.role].filter(([k]) => (PAGES[k] || FEATURES[k]) && (k !== 'cpd' || me.person.registrant));
+
   function shell(tab, inner) {
-    const me = S.me, role = me.person.role;
-    const tabs = role === 'admin' ? [['practice', 'Group'], ['people', 'People'], ['home', 'My page']]
-      : role === 'lead' ? [['home', 'My page'], ['practice', 'My practice'], ['record', 'My record']] : [['home', 'My page'], ['record', 'My record']];
+    const me = S.me;
     const lg = me.practice ? `<img class="logo" src="${window.TEAM_BASE || ''}assets/${esc(me.practice.logo)}.png" alt="${esc(me.practice.name)}">` : logo();
-    return `<div class="page"><header class="top">${lg}<span class="eyebrow"><span class="dash" aria-hidden="true"></span>Team</span>
-      <nav aria-label="Main" style="display:flex;flex-wrap:wrap;gap:4px 18px">${tabs.map(([k, n]) => `<a class="tab${k === tab ? ' on' : ''}" href="#/${k}"${k === tab ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
+    return `<div class="page"><header class="top">${lg}<span class="eyebrow"><span class="dash" aria-hidden="true"></span>Our Way</span>
+      <nav aria-label="Main" style="display:flex;flex-wrap:wrap;gap:4px 18px">${tabs(me).map(([k, n]) => `<a class="tab${k === tab ? ' on' : ''}" href="#/${k}"${k === tab ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
       <span class="who"><span class="ini" aria-hidden="true">${esc(ini(me.person.display))}</span><span>${esc(me.person.display)}</span><button class="btn3" type="button" data-act="signout">Sign out</button></span></header>
       <main class="main">${inner}</main></div>`;
   }
+  // L1 lead line (board Progress): who has something overdue, or that nobody has
+  const lead1 = (people) => {
+    const od = people.filter((x) => (x.standing || []).some((c) => c.overdue)), n = od.length;
+    return n ? `${n} ${n === 1 ? 'person has' : 'people have'} something overdue: ${od.map((x) => esc(x.display)).join(', ')} Have a word when you next see them.` : `Everyone is up to date. ${people.length} ${people.length === 1 ? 'person' : 'people'}, nothing overdue.`;
+  };
+  const cellLabels = (people) => [...new Set(people.flatMap((x) => (x.standing || []).map((c) => c.label)))];   // L1 columns come from the modules
   const eyebrow = (t) => `<span class="eyebrow"><span class="dash" aria-hidden="true"></span>${t}</span>`;
+  // a record section from the server: rows of { title, when, note? }
+  const recRows = (a, none) => a && a.length ? `<div class="rows">${a.map((x) => `<div class="row c3"><span>${esc(x.title)}</span><span class="cap">${esc(x.when)}</span><span class="cap">${esc(x.note || '')}</span></div>`).join('')}</div>` : `<p>${none}</p>`;
 
   // ---------------------------------------------------------------- sign-in screens (board A1)
   const SCREENS = {
     loading: () => `<p class="cap" style="padding:48px 16px;text-align:center">Loading…</p>`,
-    nohost: () => signinPage(head('Not a team site', 'This address is not set up as a team site.')),
-    trust: () => signinPage(`${head('Set up this computer', 'This computer isn’t set up for the team site yet. Type the practice email and we’ll send a code to it.')}
+    nohost: () => signinPage(head('Not an Our Way address', 'This address is not set up for Our Way.')),
+    trust: () => signinPage(`${head('Set up this computer', 'This computer isn’t set up for Our Way yet. Type the practice email and we’ll send a code to it.')}
       <form data-form="trust" novalidate>${field('pe', 'Practice email (or a lead’s own email)', { type: 'email', ph: RECEPTION[S.boot.practice.code] || 'reception@…', auto: 'email' })}${msgLine()}
       <button class="btn" type="submit" style="width:100%">Send the code</button></form>
       <a class="btn3" href="#" data-act="own">On your own phone? Use your own email</a>${privacyLink}`),
@@ -74,13 +94,13 @@
       <form data-form="pin" novalidate>${field('pin', 'Your 6-digit PIN', { type: 'password', num: true, ph: '6 digits', auto: 'off' })}${msgLine()}<button class="btn" type="submit" style="width:100%">Sign in</button></form>
       <div style="display:flex;flex-direction:column;gap:2px;align-items:center"><a class="btn3" href="#" data-act="names">Not ${esc(first(S.ctx.display))}?</a>
       <a class="btn3" href="#" data-act="setup">I have a set-up code</a><a class="btn3" href="#" data-act="forgot">Forgot your PIN?</a></div>${privacyLink}`),
-    locked_all: () => signinPage(`${head('Locked for 1 hour', `Too many wrong PINs, on all computers. For your safety you are locked out for 1 hour. Email me a code to unlock now, or ask ${esc(S.boot.lead)} for a set-up code.`)}
+    locked_all: () => signinPage(`${head('Sign-in paused for 1 hour', `Email me a code to unlock now, or ask ${esc(S.boot.lead)} for a set-up code. We pause sign-in on every computer after several wrong PINs, so nobody can guess yours.`)}
       <button class="btn" type="button" data-act="forgot">Email me a code</button><a class="btn3 self-c" href="#" data-act="setup">I have a set-up code</a>
       <p class="cap center">${esc(S.boot.lead)} can give you a set-up code in person. Either way, you choose a new PIN afterwards.</p><a class="btn3 self-c" href="#" data-act="names">Back to the names</a>${privacyLink}`),
-    locked_here: () => signinPage(`${head('Locked on this computer', `Too many wrong PINs for ${esc(first(S.ctx.display))} on this computer. It opens again in 15 minutes.`)}
-      <p class="cap center">Only this computer is locked. You can still sign in on another one. If you’ve forgotten your PIN, get a code by email or ask ${esc(S.boot.lead)} for a set-up code.</p>
+    locked_here: () => signinPage(`${head('Paused on this computer', `This computer opens again for ${esc(first(S.ctx.display))} in 15 minutes. We pause after several wrong PINs, so nobody can guess yours.`)}
+      <p class="cap center">Only this computer is paused. You can still sign in on another one. If you’ve forgotten your PIN, get a code by email or ask ${esc(S.boot.lead)} for a set-up code.</p>
       <button class="btn" type="button" data-act="forgot">Email me a code</button><a class="btn3 self-c" href="#" data-act="setup">I have a set-up code</a><a class="btn3 self-c" href="#" data-act="names">Back to the names</a>${privacyLink}`),
-    device_locked: () => signinPage(`${head('This computer is locked for 15 minutes', 'Too many wrong PINs were typed on this computer. It opens again in 15 minutes.')}
+    device_locked: () => signinPage(`${head('This computer is paused for 15 minutes', 'This computer opens again in 15 minutes. We pause after several wrong PINs, so nobody can guess a PIN.')}
       <p class="cap center">You can still sign in on another computer, or with your own email on your phone.</p><button class="btn" type="button" data-act="own">Use my own email</button>${privacyLink}`),
     own: () => signinPage(`${head('Sign in', 'Type your own email. We’ll send you a code.')}
       <form data-form="own" novalidate>${field('em', 'Your email', { type: 'email', ph: 'you@example.com', auto: 'email', val: S.ctx.email })}${msgLine()}<button class="btn" type="submit" style="width:100%">Send my code</button></form>
@@ -109,20 +129,31 @@
 
   // ---------------------------------------------------------------- signed-in pages
   const PAGES = {
+    // board A2: the cards come from the server (me.todo, sorted by due), whatever module made them
     home() {
-      const me = S.me, n = me.reset_notice;
-      return shell('home', `<div style="display:flex;flex-direction:column;gap:8px">${eyebrow('My page')}<h1>Hi ${esc(first(me.person.display))}</h1>
-        <p class="lead">${me.person.role === 'admin' ? 'Everything for the whole group.' : `${esc(me.person.practice_short || '')} team site.`}</p></div>
+      const me = S.me, n = me.reset_notice, todo = me.todo || [], fn = esc(first(me.person.display));
+      const card = (t) => `<div class="todo"><div class="t"><span class="eyebrow">${esc(t.eyebrow)}</span><h3>${esc(t.title)}</h3>${t.caption ? `<span class="cap">${esc(t.caption)}</span>` : ''}</div>
+        ${t.pill ? `<span class="pill ${esc(t.pill.tone)}">${esc(t.pill.text)}</span>` : ''}<a class="btn" href="${/^#\/[\w/-]*$/.test(t.href) ? esc(t.href) : '#/home'}">${esc(t.button)}</a></div>`;
+      const w = me.welcome;   // board A2 starter view: first 30 days
+      return shell('home', w ? `<div style="display:flex;flex-direction:column;gap:8px">${eyebrow('Welcome')}<h1>Welcome to ${esc(me.person.practice_short || 'the team')}, ${fn}</h1>
+        <p class="lead">You started on ${esc(w.started)}. Here’s what to do in your first 30 days. Your lead, ${esc(me.lead)}, will go through it with you. Do this at work, in your paid hours.</p></div>
+        <div class="card" style="gap:10px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>${w.done} of ${w.total} done</strong>${w.by ? `<span class="cap">${esc(w.by)}</span>` : ''}</div>
+        <div class="bar" role="img" aria-label="${w.done} of ${w.total} done"><span style="width:${Math.round(100 * w.done / (w.total || 1))}%"></span></div></div>
         ${n ? `<p class="banner">Your PIN was reset with a set-up code from ${esc(n.by)} at ${esc(n.at)}. If that wasn’t you, tell Vik.</p>` : ''}
-        <section class="card"><h2>Nothing to do yet</h2><p>Releases, lessons and compliance items will appear here as each one goes live. You’ll see “N to do” the moment there is something for you.</p>
-        <a href="#/record">See my record</a></section>`);
+        ${todo.map(card).join('')}
+        <p class="cap"><a href="#/record">See your record</a></p>` : `<div style="display:flex;flex-direction:column;gap:8px">${eyebrow('My page')}
+        ${todo.length ? `<h1>You have ${todo.length} ${todo.length === 1 ? 'thing' : 'things'} to do</h1><p class="lead">Hi ${fn}. Do these at work, in your paid hours.</p>`
+          : `<h1>You’re up to date</h1><p class="lead">Nothing to do. Thanks, ${fn}.</p>`}</div>
+        ${n ? `<p class="banner">Your PIN was reset with a set-up code from ${esc(n.by)} at ${esc(n.at)}. If that wasn’t you, tell Vik.</p>` : ''}
+        ${todo.map(card).join('')}
+        ${me.person.role === 'admin' ? '' : '<p class="cap"><a href="#/record">See your record</a></p>'}`);
     },
     record() {
       const me = S.me, p = me.person, sub = S.ctx.sub;
       return shell('record', `<div style="display:flex;flex-direction:column;gap:8px">${eyebrow('My record')}<h1>${esc(p.display)}</h1>
         <p class="lead">${[p.practice_short, JOB[p.job] + (p.registrant ? ' · GOC registrant' : ''), p.start_date ? `started ${p.start_date}` : null].filter(Boolean).map(esc).join(' · ')}. Everything you have been told, trained on and kept up to date with.</p></div>
-        <div class="grid2"><section class="card"><h2>Told</h2><p>Releases: none yet. They start arriving on a Release Friday.</p></section>
-        <section class="card"><h2>Trained</h2><p>Lessons: none yet.</p></section><section class="card"><h2>Up to date</h2><p>Compliance: none yet.</p></section></div>
+        <div class="grid2">${[['Told', 'releases', 'Releases: none yet. They start arriving on a Release Friday.'], ['Trained', 'lessons', 'Lessons: none yet.'], ['Up to date', 'compliance', 'Compliance: none yet.']]
+          .concat(p.registrant ? [['CPD', 'cpd', 'CPD: none logged yet.']] : []).map(([h, k, none]) => `<section class="card"><h2>${h}</h2>${recRows((S.data.record || {})[k], none)}</section>`).join('')}</div>
         <section class="card"><h2>Your sign-in</h2><p class="cap">${me.pin ? `PIN last changed ${esc(me.pin.changed)}, ${esc(me.pin.how)}${me.pin.how.endsWith('.') ? '' : '.'}` : 'No PIN yet.'} Signed in on: ${me.sessions.map((s) => esc(s.label) + (s.current ? ' (this one)' : '')).join(', ')}.</p>
         <div class="btnrow"><button class="btn2" type="button" data-act="everywhere">Sign out everywhere</button><button class="btn3" type="button" data-act="sub" data-sub="chpin">Change my PIN</button>
         <button class="btn3" type="button" data-act="sub" data-sub="dl">Download my record</button><a class="btn3" href="#/privacy">How we use this</a></div></section>
@@ -142,11 +173,12 @@
       if (!d) return shell('practice', '<p class="cap">Loading…</p>');
       const title = admin ? (d.practice ? d.practice.short : 'All practices') : d.practice.short;
       return shell('practice', `<div style="display:flex;flex-direction:column;gap:8px">${eyebrow(admin ? 'Group' : 'My practice')}<h1>${esc(title)}</h1>
-        <p class="lead">Who has signed in to the team site yet. Releases, training and compliance columns arrive as each goes live.</p></div>
+        <p class="lead">${lead1(d.people)}</p></div>
         ${admin ? `<div class="field" style="max-width:260px"><label for="gp">Practice</label><select id="gp" data-act="grouppick"><option value="">All practices</option>${S.data.practices.map((p) => `<option value="${p.code}"${d.practice?.code === p.code ? ' selected' : ''}>${esc(p.short)}</option>`).join('')}</select></div>` : ''}
-        <div class="rows"><div class="row hd c3"><span>Person</span><span>Job</span><span>Signed in yet</span></div>
-        ${d.people.map((x) => `<div class="row c3"><span><span class="k">Person</span><a href="#/person/${esc(x.id)}">${esc(x.display)}</a></span><span><span class="k">Job</span>${esc(JOB[x.job])}${x.role === 'lead' ? ' (lead)' : ''}</span>
-          <span><span class="k">Signed in yet</span><span class="pill ${x.signed_in_yet ? 'done' : 'due'}">${x.signed_in_yet ? 'Yes' : 'Not yet'}</span></span></div>`).join('')}</div>
+        <div class="rows"><div class="row hd cx" style="--cols:${3 + cellLabels(d.people).length}"><span>Person</span><span>Job</span><span>Signed in yet</span>${cellLabels(d.people).map((l) => `<span>${esc(l)}</span>`).join('')}</div>
+        ${d.people.map((x) => `<div class="row cx" style="--cols:${3 + cellLabels(d.people).length}"><span><span class="k">Person</span><a href="#/person/${esc(x.id)}">${esc(x.display)}</a></span><span><span class="k">Job</span>${esc(JOB[x.job])}${x.role === 'lead' ? ' (lead)' : ''}</span>
+          <span><span class="k">Signed in yet</span><span class="pill ${x.signed_in_yet ? 'done' : 'due'}">${x.signed_in_yet ? 'Yes' : 'Not yet'}</span></span>${cellLabels(d.people).map((l) => { const c = (x.standing || []).find((y) => y.label === l); return `<span><span class="k">${esc(l)}</span>${c ? `<span class="pill ${esc(c.tone)}">${esc(c.text)}</span>` : ''}</span>`; }).join('')}</div>`).join('')}</div>
+        ${(S.data.practiceX || []).join('')}
         <section class="card"><h2>Computers set up${d.practice ? ` at ${esc(d.practice.short)}` : ''}</h2>
         ${S.data.devices.length ? `<div class="rows">${S.data.devices.map((v) => `<div class="row c3"><span>${esc(v.label)}</span><span class="cap">Set up ${esc(v.trusted)} by ${esc(v.trusted_by)}; last used ${esc(v.last_used)}</span>
           <span>${S.ctx.confirm === v.id ? `<span class="btnrow"><button class="btn2" type="button" data-act="devout" data-id="${esc(v.id)}">Yes, sign it out</button><button class="btn3" type="button" data-act="nodevout">Keep</button></span>`
@@ -166,6 +198,7 @@
         <div class="btnrow">${t.can_give_code && !code ? `<button class="btn" type="button" data-act="givecode">Give ${esc(first(t.display))} a set-up code</button>` : ''}
         ${me.person.role === 'admin' ? `<button class="btn2" type="button" data-act="endfor" data-id="${esc(t.id)}">End all of ${esc(first(t.display))}’s sign-ins</button><button class="btn3" type="button" data-act="reinvite" data-id="${esc(t.id)}">Send the invite again</button>` : ''}</div>
         ${S.ctx.done ? `<div class="ok" role="status">${esc(S.ctx.done)}</div>` : ''}
+        ${(S.data.personX || []).join('')}
         <a href="#/${me.person.role === 'admin' ? 'people' : 'practice'}">Back</a>`);
     },
     people() {
@@ -176,7 +209,7 @@
       const pill = (s) => s === 'Up to date' ? 'done' : s === 'Starting' ? 'wait' : s === 'Overdue' ? 'act' : 'due';
       const opts = d.people.map((x) => `<option value="${esc(x.id)}">${esc(x.display)} (${esc(x.practice_short)})</option>`).join('');
       return shell('people', `<div style="display:flex;flex-direction:column;gap:8px">${eyebrow('People')}<h1>${d.people.length} people across ${d.practices.length} practices</h1>
-        <p class="lead">${d.practices.map((p) => `${esc(p.short)} ${d.counts[p.code] || 0}`).join(' · ')}. Kept in step with onboard.py and offboard.py; add someone here only if they were missed.</p></div>
+        <p class="lead">${d.practices.map((p) => `${esc(p.short)} ${d.counts[p.code] || 0}`).join(' · ')}. Kept in step with the new-starter and leaver checklists; add someone here only if they were missed.</p></div>
         <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end"><div class="field" style="flex:0 1 240px"><label for="pf">Practice</label><select id="pf" data-act="filter"><option value="">All practices</option>${d.practices.map((p) => `<option value="${p.code}"${pf === p.code ? ' selected' : ''}>${esc(p.short)}</option>`).join('')}</select></div>
         <div class="field" style="flex:0 1 240px"><label for="sf">Status</label><select id="sf" data-act="filter"><option value="">Everyone</option>${['Overdue', 'Starting', 'Invited', 'Leaving'].map((s) => `<option${sf === s ? ' selected' : ''}>${s}</option>`).join('')}</select></div></div>
         <div class="rows"><div class="row hd c4"><span>Name</span><span>Practice</span><span>Job</span><span>Status</span></div>
@@ -197,20 +230,20 @@
           <p class="cap">They are signed out on every computer and phone at once. Their PIN still works next time.</p></form>` : ''}
         ${sub === 'leaver' ? `<form class="card" aria-label="Record a leaver" data-form="leaver" novalidate><h2>Record a leaver</h2>
           <div class="field"><label for="lw">Who</label><select id="lw">${opts}</select></div>${field('ld', 'Last day', { type: 'date' })}${msgLine()}
-          <p class="cap">Sign-in stops after the last day. Their own email and PIN are deleted when offboard.py archives them (after their last payroll). Their record is kept for 6 years after leaving, then deleted.</p>
+          <p class="cap">Sign-in stops after the last day. Their own email and PIN are deleted when the leaver checklist archives them (after their last payroll). Their record is kept for 6 years after leaving, then deleted.</p>
           <button class="btn self-s" type="submit">Save</button></form>` : ''}`);
     },
   };
 
   // ---------------------------------------------------------------- privacy note (board P1), open to all
   const PRIVACY = () => `<div class="page">${S.me ? '' : `<div style="padding:24px 16px 0;display:flex;justify-content:center">${logo()}</div>`}
-    <main class="main privacy" style="max-width:760px">${eyebrow('Privacy')}<h1>How we use your team site record</h1><p class="lead">For everyone who works at The Eyecare Group practices.</p>
+    <main class="main privacy" style="max-width:760px">${eyebrow('Privacy')}<h1>How we use your Our Way record</h1><p class="lead">For everyone who works at The Eyecare Group practices.</p>
     <section class="card"><h2>Who sees it</h2><p>You, your practice lead and Vik. Nobody else. When you finish something, your name may be thanked in the fortnightly team message. Nobody is ever named for not having done something.</p></section>
     <section class="card"><h2>What we keep</h2><p>Your name, practice and job; the releases you have watched; your lesson scores; your compliance items and the certificates you upload; and, if you are a GOC registrant, your CPD. Your own email (only to send you codes) and a scrambled copy of your PIN.</p></section>
     <section class="card"><h2>Why we keep it</h2><p>Your training, release and compliance record is part of your job: we need it under your employment contract and to meet our legal duties (health and safety, and the NHS Data Security and Protection Toolkit). Sign-in logs are kept to keep the site secure.</p></section>
     <section class="card"><h2>What we log, for security only</h2><p>Every sign-in: the time, which computer or phone, and the network address. We keep that for 12 months. Every time a lead or Vik opens your record or downloads an export, that is logged too. When Vik asks for a report, records can be read to prepare it; every read is logged.</p></section>
-    <section class="card"><h2>The old training hub records</h2><p>The old training hub kept about 1,250 quiz answers with names and emails (in Microsoft Forms), the Masterlist spreadsheet and a copy made on 9 Oct 2026. They are not on this site. We keep them until Vik decides, by 31 March 2027, whether to delete them.</p></section>
-    <section class="card"><h2>How long we keep it</h2><p>While you work here and 6 years after you leave, then it is deleted. Your own email and PIN are deleted when you leave.</p></section>
+    <section class="card"><h2>The old training hub records</h2><p>The old training hub kept about 1,250 quiz answers with names and emails (in Microsoft Forms), the Masterlist spreadsheet and a copy made on 9 Oct 2026. They are not on this site. We keep a short list of who completed which old lesson and when (no scores, no emails) for 2 years, then delete it. The quiz answers, the Masterlist and the 9 Oct copy are deleted around 1 March 2027, once that list has been checked against them.</p></section>
+    <section class="card"><h2>How long we keep it</h2><p>While you work here and 6 years after you leave, then it is deleted, the same as HR records. Your own email and PIN are deleted when you leave.</p></section>
     <section class="card"><h2>Our suppliers</h2><p>Supabase (the database, in London), Resend (the sign-in emails) and GitHub (the website).</p></section>
     <section class="card"><h2>Your rights</h2><p>You can see and download your record any time from My record. You can ask Vik to correct anything that is wrong. Questions or complaints: tell Vik, or contact the ICO (ico.org.uk).</p></section>
     <section class="card"><h2>What this is not</h2><p>We do not use this to track your hours or where you are. It is not monitoring.</p></section>
@@ -222,11 +255,13 @@
     if (h === '#/privacy') { app.innerHTML = PRIVACY(); window.scrollTo(0, 0); return; }
     if (S.me && !S.me.must_set_pin) {
       const [, route, arg] = h.match(/^#\/(\w+)(?:\/([\w-]+))?/) || [];
-      const allowed = S.me.person.role === 'admin' ? ['practice', 'people', 'home', 'person'] : S.me.person.role === 'lead' ? ['home', 'practice', 'record', 'person'] : ['home', 'record'];
-      const r = allowed.includes(route) ? route : S.me.person.role === 'admin' ? 'people' : 'home';
+      const role = S.me.person.role;
+      const allowed = (role === 'admin' ? ['practice', 'people', 'home', 'person'] : role === 'lead' ? ['home', 'practice', 'record', 'person'] : ['home', 'record'])
+        .concat(Object.keys(FEATURES).filter((k) => !FEATURES[k].roles || FEATURES[k].roles.includes(role)));
+      const r = allowed.includes(route) ? route : role === 'admin' ? 'people' : 'home';
       if (r !== route) { history.replaceState(null, '', `#/${r}`); }
       if (S.route !== r || S.arg !== arg) { S.route = r; S.arg = arg; S.ctx = {}; S.msg = null; S.data = {}; load(r, arg); }
-      app.innerHTML = PAGES[r]();
+      app.innerHTML = PAGES[r] ? PAGES[r]() : shell(FEATURES[r].tab || r, FEATURES[r].view(S.data[r], S.arg));
     } else if (S.me && S.me.must_set_pin) { S.screen = 'setpin'; app.innerHTML = SCREENS.setpin(); }
     else app.innerHTML = SCREENS[S.screen]();
     const f = app.querySelector('[aria-invalid="true"], .err') ? app.querySelector('form input') : app.querySelector('form input:not([type=checkbox])');
@@ -234,14 +269,21 @@
   }
   async function load(route, arg) {
     const me = S.me;
-    if (route === 'practice') {
+    if (FEATURES[route] && FEATURES[route].load) {
+      const d = await FEATURES[route].load(arg);
+      if (S.route === route && S.arg === arg) { S.data[route] = d; render(); }
+    } else if (route === 'home') {   // fresh cards each visit
+      const r = await call('me'); if (r.status === 200 && S.route === 'home') { S.me = r.body; render(); }
+    } else if (route === 'record') {
+      const r = await call('record'); if (r.status === 200 && S.route === 'record') { S.data.record = r.body; render(); }
+    } else if (route === 'practice') {
       const pr = S.ctx.gp || '';
       const [a, b] = await Promise.all([call('practice-people', { practice: pr }), call('devices', { practice: pr })]);
-      if (a.status === 200) { S.data.practice = a.body; S.data.devices = b.body.devices || []; S.data.practices = (await practicesList()); render(); }
+      if (a.status === 200) { S.data.practice = a.body; S.data.devices = b.body.devices || []; S.data.practices = (await practicesList()); render(); S.data.practiceX = await Promise.all(PRACTICE_X.map((f) => f(pr).catch(() => ''))); if (S.route === 'practice') render(); }
     } else if (route === 'people') {
       const r = await call('people'); if (r.status === 200) { S.data.people = r.body; render(); }
     } else if (route === 'person') {
-      const r = await call('person', { id: arg }); if (r.status === 200) { S.data.person = r.body; render(); } else { S.msg = { text: r.body.message }; S.data.person = { display: 'Not found', job: 'other' }; render(); }
+      const r = await call('person', { id: arg }); if (r.status === 200) { S.data.person = r.body; render(); S.data.personX = await Promise.all(PERSON_X.map((f) => f(arg).catch(() => ''))); if (S.route === 'person') render(); } else { S.msg = { text: r.body.message }; S.data.person = { display: 'Not found', job: 'other' }; render(); }
     }
     return me;
   }
@@ -297,11 +339,13 @@
     if (a === 'askdevout') { S.ctx.confirm = el.dataset.id; render(); return; }
     if (a === 'nodevout') { S.ctx.confirm = null; render(); return; }
     if (a === 'devout') { await call('device-out', { id: el.dataset.id }); S.ctx.confirm = null; S.data = {}; await load('practice'); return; }
+    if (Object.hasOwn(ACTS, a)) return ACTS[a](el, e);
   });
   app.addEventListener('change', async (e) => {
     const el = e.target;
     if (el.dataset.act === 'filter') { S.ctx.pf = app.querySelector('#pf').value; S.ctx.sf = app.querySelector('#sf').value; render(); }
     if (el.dataset.act === 'grouppick') { S.ctx.gp = el.value; await load('practice'); }
+    if (el.tagName === 'SELECT' && Object.hasOwn(ACTS, el.dataset.act || '')) await ACTS[el.dataset.act](el, e);
   });
   app.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -343,15 +387,17 @@
       }
       if (k === 'end') { const r = await call('end-sessions', { id: v('ew') }); S.ctx = { done: r.status === 200 ? 'Done: they are signed out everywhere.' : r.body.message }; render(); }
       if (k === 'leaver') { const r = await call('person-leaver', { id: v('lw'), last_day: v('ld') }); if (r.status === 200) { S.ctx = { done: 'Last day saved.' }; await load('people'); } else { S.msg = { field: 'ld', text: r.body.message }; render(); } }
+      if (Object.hasOwn(FORMS, k)) await FORMS[k](f, v);
     } finally { if (btn && document.body.contains(btn)) btn.disabled = false; }
   });
 
   function downloadRecord(d) {
     const rows = (a, cols) => a.length ? `<table><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>${a.map((x) => `<tr>${cols.map((c) => `<td>${esc(x[c.toLowerCase()])}</td>`).join('')}</tr>`).join('')}</table>` : '<p>None yet.</p>';
     const p = d.person;
-    const html = `<!doctype html><meta charset="utf-8"><title>My team site record</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1A1712}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;font-size:13px}table{border-collapse:collapse;width:100%}</style>
-      <h1>My team site record</h1><p>Made ${esc(d.made)}.</p><h2>About me</h2><table>${Object.entries(p).map(([k, x]) => `<tr><th>${esc(k.replace(/_/g, ' '))}</th><td>${esc(x === true ? 'yes' : x === false ? 'no' : x ?? '')}</td></tr>`).join('')}</table>
-      <h2>Releases</h2><p>None yet.</p><h2>Lessons</h2><p>None yet.</p><h2>Compliance</h2><p>None yet.</p>
+    const html = `<!doctype html><meta charset="utf-8"><title>My Our Way record</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1A1712}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;font-size:13px}table{border-collapse:collapse;width:100%}</style>
+      <h1>My Our Way record</h1><p>Made ${esc(d.made)}.</p><h2>About me</h2><table>${Object.entries(p).map(([k, x]) => `<tr><th>${esc(k.replace(/_/g, ' '))}</th><td>${esc(x === true ? 'yes' : x === false ? 'no' : x ?? '')}</td></tr>`).join('')}</table>
+      ${[['Releases', 'releases'], ['Lessons', 'lessons'], ['Compliance', 'compliance'], ['CPD', 'cpd']].map(([h, k]) => `<h2>${h}</h2>${rows(d[k] || [], ['Title', 'When', 'Note'])}`).join('')}
+      ${Object.entries(d.held || {}).map(([k, a]) => `<h2>Held: ${esc(k.replace(/_/g, ' '))}</h2>${a.length ? `<table><tr>${Object.keys(a[0]).map((c) => `<th>${esc(c.replace(/_/g, ' '))}</th>`).join('')}</tr>${a.map((x) => `<tr>${Object.keys(a[0]).map((c) => `<td>${esc(x[c] !== null && typeof x[c] === 'object' ? JSON.stringify(x[c]) : x[c] ?? '')}</td>`).join('')}</tr>`).join('')}</table>` : '<p>None yet.</p>'}`).join('')}
       <h2>Sign-ins</h2>${rows(d.signins, ['When', 'Where'])}<h2>Everything logged about my record</h2>${rows(d.log, ['When', 'Who', 'What'])}`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
@@ -372,7 +418,7 @@
   async function boot() {
     const r = await call('boot');
     if (r.status === 404) { S.screen = 'nohost'; render(); return; }
-    if (r.status !== 200) { app.innerHTML = signinPage(head('The team site can’t be reached', esc(r.body.message || 'Try again in a minute.'))); return; }
+    if (r.status !== 200) { app.innerHTML = signinPage(head('Our Way can’t be reached', esc(r.body.message || 'Try again in a minute.'))); return; }
     S.boot = r.body;
     const inv = location.hash.match(/^#invite=([0-9a-f-]{36})\.(\d{6})$/);
     if (inv) {
@@ -387,5 +433,7 @@
     if (resume && r.body.trusted && r.body.names.some((n) => n.id === resume.id)) { S.ctx = { id: resume.id, display: resume.display, route: (resume.route.match(/^#\/(\w+)/) || [])[1] }; S.screen = 'resume'; render(); return; }
     S.screen = r.body.trusted ? 'names' : 'trust'; S.ctx = {}; render();
   }
-  boot();
+  // what the feature scripts use (they load after this file and register before the first page is drawn)
+  window.OW = { call, shell, esc, go: (route) => { location.hash = `#/${route}`; }, SCREENS: FEATURES, ACTS, FORMS, PERSON_X, PRACTICE_X, tabs, render, eyebrow, state: () => S };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

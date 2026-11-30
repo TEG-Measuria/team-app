@@ -20,3 +20,4 @@ button.btn3{border:0;font-family:inherit}
 @media (max-width:640px){.top{padding:10px 16px}.main{padding:20px 16px 40px}.who{margin-left:0;width:100%}.signin{padding:28px 16px}}
 .privacy section{display:flex;flex-direction:column;gap:6px}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:1001px){.row.cx{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}}   /* L1: Person, Job, Signed in + one column per module */
